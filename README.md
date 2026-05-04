@@ -75,6 +75,50 @@ Saída: 52 classes (softmax) — A-Z e a-z
 
 ---
 
+## Pipeline de Execução
+
+O projeto segue uma sequência linear de blocos, do dado bruto até a predição final:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│ 1. gerar_dataset(n_por_classe)                                  │
+│    Gera n × 52 imagens sintéticas com variações aleatórias.     │
+│    Saída: X  shape (N, 784) · y shape (N,) — índices 0–51       │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 2. train_test_split(X, y, test_size=0.20, stratify=y)           │
+│    Divide os dados mantendo proporção igual de cada classe.      │
+│    Saída: X_train, X_test, y_train, y_test                      │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 3. MLPClassifier.fit(X_train, y_train)                          │
+│    Treina a rede com Adam. Usa 10% de X_train como validação     │
+│    interna e para antecipadamente se não houver melhora em 20    │
+│    épocas (early stopping).                                      │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 4. modelo.predict(X_test)                                        │
+│    Aplica o modelo treinado nos dados de teste.                  │
+│    Saída: y_pred — vetor de classes previstas                    │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 5. accuracy_score / f1_score / recall_score / precision_score   │
+│    Calcula todas as métricas comparando y_test × y_pred.        │
+└────────────────────────┬────────────────────────────────────────┘
+                         ↓
+┌─────────────────────────────────────────────────────────────────┐
+│ 6. joblib.dump(...)                                              │
+│    Serializa modelo + métricas + curva de loss em               │
+│    models/modelo_letras.joblib para uso na aplicação.           │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ## Estrutura do Projeto
 
 ```
@@ -162,6 +206,24 @@ Com 200 imagens por classe (~10.400 imagens no total):
 
 > Os valores variam conforme a quantidade de imagens e as condições de geração.
 
+### Curva de Aprendizado
+
+Além das métricas pontuais, a aplicação exibe a **curva de loss** ao longo das épocas de treino (aba *Relatório*). Ela mostra como o erro cross-entropy decresce a cada época e onde o early stopping interrompeu o treino.
+
+```
+Loss
+ │\
+ │ \
+ │  \──
+ │     \───────
+ │             \──────────── (early stop aqui)
+ └──────────────────────────── Épocas
+```
+
+- **Queda íngreme no início:** a rede ajusta rapidamente os pesos nas primeiras épocas
+- **Plateau:** convergência — ganhos marginais por época se tornam pequenos
+- **Parada antecipada:** interrompe antes de overfitting, economizando tempo
+
 ---
 
 ## Geração de Dados Sintéticos
@@ -175,6 +237,40 @@ Por não utilizar datasets externos, o projeto gera as imagens localmente com t�
 - **Desfoque (GaussianBlur):** aplicado aleatoriamente em 35% das amostras
 
 Isso simula variações de escrita e captura presentes em cenários reais, sem a necessidade de coleta manual de dados.
+
+---
+
+## Lógica de Predição
+
+Quando o usuário envia uma imagem ou clica em uma letra na galeria, o seguinte fluxo é executado:
+
+```
+Imagem de entrada (qualquer tamanho, RGB ou escala de cinza)
+         ↓
+convert("L")          → converte para escala de cinza (1 canal)
+         ↓
+resize(28×28)         → redimensiona para o tamanho esperado pela rede
+         ↓
+flatten()             → transforma a matriz 28×28 em vetor de 784 valores
+         ↓
+/ 255.0               → normaliza para o intervalo [0.0, 1.0]
+         ↓
+predict_proba()       → rede retorna vetor de 52 probabilidades (softmax)
+         ↓
+argmax(probs)         → índice da maior probabilidade = classe prevista
+         ↓
+TODAS_LETRAS[idx]     → converte índice (0–51) para a letra correspondente
+         ↓
+top5 = argsort()[-5:] → as 5 letras mais prováveis com suas probabilidades
+```
+
+O valor da maior probabilidade é exibido como **confiança** (em %):
+
+| Confiança | Cor de exibição | Interpretação |
+|---|---|---|
+| ≥ 70% | Amarelo | Predição segura |
+| 40–69% | Laranja | Predição moderada |
+| < 40% | Vermelho | Predição incerta |
 
 ---
 
