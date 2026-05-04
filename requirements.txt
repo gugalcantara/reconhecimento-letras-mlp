@@ -1,0 +1,13 @@
+# Reconhecimento de Letras — dependências
+# Python 3.10+ | Windows / Linux / macOS
+#
+# Instalar:  pip install -r requirements.txt
+# Executar:  streamlit run app.py
+
+streamlit>=1.28.0
+scikit-learn>=1.3.0
+Pillow>=9.5.0
+numpy>=1.24.0
+matplotlib>=3.7.0
+pandas>=2.0.0
+joblib>=1.3.0
